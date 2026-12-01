@@ -435,62 +435,92 @@ export default function Home() {
       )}
 
       {isAdmin && (
-        <form
-          onSubmit={handleSubmit}
-          className="bg-slate-900 border border-slate-800 p-4 rounded-xl mb-10 flex flex-wrap gap-3 shadow-lg"
-        >
-          <input
-            type="text"
-            placeholder="Site name"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[180px] focus:outline-none focus:border-sky-500"
-          />
-          <input
-            type="url"
-            placeholder="https://..."
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            required
-            className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[200px] focus:outline-none focus:border-sky-500"
-          />
-          <input
-            type="text"
-            placeholder="Note (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[160px] focus:outline-none focus:border-sky-500"
-          />
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="bg-slate-800 border border-slate-700 text-white p-2.5 rounded-lg focus:outline-none focus:border-sky-500"
-          >
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              className="bg-sky-600 hover:bg-sky-500 text-white font-medium px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
+        <div className="mb-10 space-y-4">
+          {/* Les 3 liens visibles uniquement en mode Admin */}
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="https://www.zone-telechargement.cheap/"
+              target="_blank"
+              rel="noreferrer"
+              className="bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-400 hover:text-sky-300 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
             >
-              {editingId ? 'Update' : 'Add'}
-            </button>
-            {editingId && (
-              <button
-                type="button"
-                onClick={handleCancelEdit}
-                className="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-            )}
+              ZoneTéléchargement ↗
+            </a>
+            <a
+              href="https://www.wawacity.cheap/"
+              target="_blank"
+              rel="noreferrer"
+              className="bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-400 hover:text-sky-300 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+            >
+              Wawacity ↗
+            </a>
+            <a
+              href="https://frboard.cc/"
+              target="_blank"
+              rel="noreferrer"
+              className="bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-400 hover:text-sky-300 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+            >
+              frBoard ↗
+            </a>
           </div>
-        </form>
+
+          <form
+            onSubmit={handleSubmit}
+            className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex flex-wrap gap-3 shadow-lg"
+          >
+            <input
+              type="text"
+              placeholder="Site name"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[180px] focus:outline-none focus:border-sky-500"
+            />
+            <input
+              type="url"
+              placeholder="https://..."
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              required
+              className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[200px] focus:outline-none focus:border-sky-500"
+            />
+            <input
+              type="text"
+              placeholder="Note (optional)"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[160px] focus:outline-none focus:border-sky-500"
+            />
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="bg-slate-800 border border-slate-700 text-white p-2.5 rounded-lg focus:outline-none focus:border-sky-500"
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="bg-sky-600 hover:bg-sky-500 text-white font-medium px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
+              >
+                {editingId ? 'Update' : 'Add'}
+              </button>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
