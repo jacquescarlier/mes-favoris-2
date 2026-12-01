@@ -1,5 +1,21 @@
 'use client';
 import { useEffect, useState } from 'react';
+import {
+  DndContext,
+  closestCenter,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 interface Bookmark {
   id: number;
@@ -12,6 +28,130 @@ interface Category {
   id: number;
   name: string;
   bookmarks: Bookmark[];
+}
+
+function SortableBookmarkItem({
+  bm,
+  catId,
+  canDrag,
+  isAdmin,
+  getFaviconUrl,
+  onSelectLink,
+  onEditClick,
+  onDelete,
+}: {
+  bm: Bookmark;
+  catId: number;
+  canDrag: boolean;
+  isAdmin: boolean;
+  getFaviconUrl: (url: string) => string;
+  onSelectLink: () => void;
+  onEditClick: (bm: Bookmark, catId: number) => void;
+  onDelete: (id: number) => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: bm.id, disabled: !canDrag });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : undefined,
+  };
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`rounded-lg transition-shadow ${
+        isDragging ? 'opacity-80 shadow-xl ring-2 ring-sky-500 bg-slate-800' : ''
+      }`}
+    >
+      <a
+        href={bm.url}
+        target="_blank"
+        rel="noreferrer"
+        draggable={false}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectLink();
+        }}
+        className="flex items-center justify-between gap-3 group bg-slate-800/50 hover:bg-slate-800 border border-transparent hover:border-slate-700 p-2.5 rounded-lg transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          {canDrag && (
+            <button
+              type="button"
+              {...attributes}
+              {...listeners}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              title="Glisser pour réorganiser"
+              className="touch-none text-slate-400 hover:text-slate-200 cursor-grab active:cursor-grabbing select-none px-1 py-1 text-base leading-none shrink-0"
+            >
+              ⋮⋮
+            </button>
+          )}
+          <img
+            src={getFaviconUrl(bm.url)}
+            alt=""
+            width={20}
+            height={20}
+            className="w-5 h-5 rounded-sm shrink-0 bg-slate-700/50 object-contain"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+          <div className="min-w-0">
+            <span className="text-sky-400 group-hover:text-sky-300 font-medium block truncate transition-colors">
+              {bm.title}
+            </span>
+            {bm.description && (
+              <p className="text-xs text-slate-400 mt-0.5 truncate">
+                {bm.description}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {isAdmin && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onEditClick(bm, catId);
+              }}
+              title="Modifier"
+              className="text-slate-500 hover:text-sky-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
+            >
+              ✎
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onDelete(bm.id);
+              }}
+              title="Supprimer"
+              className="text-slate-500 hover:text-red-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </a>
+    </li>
+  );
 }
 
 export default function Home() {
@@ -29,12 +169,19 @@ export default function Home() {
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
 
-  // États pour le glisser-déposer (Drag & Drop)
-  const [draggedItem, setDraggedItem] = useState<{
-    bookmarkId: number;
-    categoryId: number;
-  } | null>(null);
-  const [dragOverId, setDragOverId] = useState<number | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, {
+      activationConstraint: {
+        distance: 5,
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 150,
+        tolerance: 5,
+      },
+    })
+  );
 
   const checkAuth = async () => {
     try {
@@ -164,40 +311,26 @@ export default function Home() {
     }
   };
 
-  // Gestion du glisser-déposer au sein d'une catégorie
-  const handleDrop = async (targetCategoryId: number, targetBookmarkId: number) => {
-    setDragOverId(null);
-
-    if (
-      !draggedItem ||
-      draggedItem.categoryId !== targetCategoryId ||
-      draggedItem.bookmarkId === targetBookmarkId
-    ) {
-      setDraggedItem(null);
-      return;
-    }
+  const handleDragEnd = async (event: DragEndEvent, targetCategoryId: number) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
 
     const category = categories.find((c) => c.id === targetCategoryId);
     if (!category) return;
 
-    const updatedBookmarks = [...category.bookmarks];
-    const fromIndex = updatedBookmarks.findIndex((b) => b.id === draggedItem.bookmarkId);
-    const toIndex = updatedBookmarks.findIndex((b) => b.id === targetBookmarkId);
+    const oldIndex = category.bookmarks.findIndex((b) => b.id === active.id);
+    const newIndex = category.bookmarks.findIndex((b) => b.id === over.id);
 
-    if (fromIndex === -1 || toIndex === -1) return;
+    if (oldIndex === -1 || newIndex === -1) return;
 
-    const [movedBookmark] = updatedBookmarks.splice(fromIndex, 1);
-    updatedBookmarks.splice(toIndex, 0, movedBookmark);
+    const updatedBookmarks = arrayMove(category.bookmarks, oldIndex, newIndex);
 
-    // Mise à jour immédiate de l'affichage
     setCategories((prev) =>
       prev.map((c) =>
         c.id === targetCategoryId ? { ...c, bookmarks: updatedBookmarks } : c
       )
     );
-    setDraggedItem(null);
 
-    // Sauvegarde du nouvel ordre en base de données
     try {
       const res = await fetch('/api/bookmarks/reorder', {
         method: 'PUT',
@@ -408,124 +541,32 @@ export default function Home() {
                   {filteredBookmarks.length === 0 ? (
                     <p className="text-sm text-slate-500 italic">Aucun favori</p>
                   ) : (
-                    <ul className="space-y-3">
-                      {filteredBookmarks.map((bm) => {
-                        const isDragging = draggedItem?.bookmarkId === bm.id;
-                        const isDragOver =
-                          dragOverId === bm.id &&
-                          draggedItem?.categoryId === cat.id &&
-                          draggedItem?.bookmarkId !== bm.id;
-
-                        return (
-                          <li
-                            key={bm.id}
-                            draggable={canDrag}
-                            onDragStart={() =>
-                              setDraggedItem({ bookmarkId: bm.id, categoryId: cat.id })
-                            }
-                            onDragOver={(e) => {
-                              if (!canDrag) return;
-                              e.preventDefault();
-                              if (dragOverId !== bm.id) {
-                                setDragOverId(bm.id);
-                              }
-                            }}
-                            onDragLeave={() => {
-                              if (dragOverId === bm.id) {
-                                setDragOverId(null);
-                              }
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              handleDrop(cat.id, bm.id);
-                            }}
-                            onDragEnd={() => {
-                              setDraggedItem(null);
-                              setDragOverId(null);
-                            }}
-                            className={`rounded-lg transition-all ${
-                              isDragging ? 'opacity-40' : ''
-                            } ${
-                              isDragOver
-                                ? 'ring-2 ring-sky-500 bg-slate-800'
-                                : ''
-                            }`}
-                          >
-                            <a
-                              href={bm.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              draggable={false}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveCategoryId(null);
-                              }}
-                              className="flex items-center justify-between gap-3 group bg-slate-800/50 hover:bg-slate-800 border border-transparent hover:border-slate-700 p-2.5 rounded-lg transition-all cursor-pointer"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                {canDrag && (
-                                  <span
-                                    title="Glisser pour réorganiser"
-                                    className="text-slate-500 hover:text-slate-300 cursor-grab active:cursor-grabbing select-none text-sm leading-none"
-                                  >
-                                    ⋮⋮
-                                  </span>
-                                )}
-                                <img
-                                  src={getFaviconUrl(bm.url)}
-                                  alt=""
-                                  width={20}
-                                  height={20}
-                                  className="w-5 h-5 rounded-sm shrink-0 bg-slate-700/50 object-contain"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
-                                />
-                                <div className="min-w-0">
-                                  <span className="text-sky-400 group-hover:text-sky-300 font-medium block truncate transition-colors">
-                                    {bm.title}
-                                  </span>
-                                  {bm.description && (
-                                    <p className="text-xs text-slate-400 mt-0.5 truncate">
-                                      {bm.description}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-
-                              {isAdmin && (
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      handleEditClick(bm, cat.id);
-                                    }}
-                                    title="Modifier"
-                                    className="text-slate-500 hover:text-sky-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
-                                  >
-                                    ✎
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      handleDelete(bm.id);
-                                    }}
-                                    title="Supprimer"
-                                    className="text-slate-500 hover:text-red-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
-                                  >
-                                    ✕
-                                  </button>
-                                </div>
-                              )}
-                            </a>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    <DndContext
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      onDragEnd={(event) => handleDragEnd(event, cat.id)}
+                    >
+                      <SortableContext
+                        items={filteredBookmarks.map((bm) => bm.id)}
+                        strategy={verticalListSortingStrategy}
+                      >
+                        <ul className="space-y-3">
+                          {filteredBookmarks.map((bm) => (
+                            <SortableBookmarkItem
+                              key={bm.id}
+                              bm={bm}
+                              catId={cat.id}
+                              canDrag={canDrag}
+                              isAdmin={isAdmin}
+                              getFaviconUrl={getFaviconUrl}
+                              onSelectLink={() => setActiveCategoryId(null)}
+                              onEditClick={handleEditClick}
+                              onDelete={handleDelete}
+                            />
+                          ))}
+                        </ul>
+                      </SortableContext>
+                    </DndContext>
                   )}
                 </div>
               )}
