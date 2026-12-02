@@ -30,6 +30,11 @@ interface Category {
   bookmarks: Bookmark[];
 }
 
+interface AdminLink {
+  label: string;
+  url: string;
+}
+
 function SortableBookmarkItem({
   bm,
   catId,
@@ -165,6 +170,7 @@ export default function Home() {
   const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
 
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminLinks, setAdminLinks] = useState<AdminLink[]>([]);
   const [showLogin, setShowLogin] = useState(false);
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
@@ -222,6 +228,18 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!isAdmin) {
+      setAdminLinks([]);
+      return;
+    }
+
+    fetch('/api/admin-links')
+      .then((res) => (res.ok ? res.json() : { links: [] }))
+      .then((data) => setAdminLinks(Array.isArray(data.links) ? data.links : []))
+      .catch(() => setAdminLinks([]));
+  }, [isAdmin]);
+
+  useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
       if (!target.closest('.category-card')) {
@@ -260,6 +278,7 @@ export default function Home() {
       await fetch('/api/auth', { method: 'DELETE' });
     } finally {
       setIsAdmin(false);
+      setAdminLinks([]);
       handleCancelEdit();
     }
   };
@@ -368,18 +387,18 @@ export default function Home() {
     <main className="p-6 md:px-10 md:py-8 max-w-7xl mx-auto w-full">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <h1 className="text-3xl font-bold text-white tracking-tight">
-          My favorites
+          Mes favoris
         </h1>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="bg-slate-900 border border-slate-700 text-slate-300 px-3.5 py-2 rounded-lg text-sm flex items-center gap-2">
-            <span>Link count :</span>
+            <span>nombre de liens :</span>
             <span className="font-semibold text-sky-400">{totalBookmarks}</span>
           </div>
 
           <input
             type="text"
-            placeholder="Search for favorites..."
+            placeholder="Recherche de favoris..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-400 px-4 py-2 rounded-lg focus:outline-none focus:border-sky-500 w-full md:w-72"
@@ -391,7 +410,7 @@ export default function Home() {
               onClick={handleLogout}
               className="bg-slate-800 hover:bg-red-950/60 border border-slate-700 hover:border-red-800 text-slate-300 hover:text-red-300 px-4 py-2 rounded-lg text-sm transition-colors cursor-pointer"
             >
-              Log off
+              Déconnexion
             </button>
           ) : (
             <button
@@ -402,7 +421,7 @@ export default function Home() {
               }}
               className="bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 px-4 py-2 rounded-lg text-sm transition-colors cursor-pointer"
             >
-              Admin Mode
+              Mode Admin
             </button>
           )}
         </div>
@@ -426,7 +445,7 @@ export default function Home() {
             type="submit"
             className="bg-sky-600 hover:bg-sky-500 text-white font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer"
           >
-            Validate
+            Valider
           </button>
           {authError && (
             <p className="text-red-400 text-xs w-full">{authError}</p>
@@ -436,33 +455,21 @@ export default function Home() {
 
       {isAdmin && (
         <div className="mb-10 space-y-4">
-          {/* Les 3 liens visibles uniquement en mode Admin */}
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              href="https://www.zone-telechargement.cheap/"
-              target="_blank"
-              rel="noreferrer"
-              className="bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-400 hover:text-sky-300 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-            >
-              ZoneTéléchargement ↗
-            </a>
-            <a
-              href="https://www.wawacity.cheap/"
-              target="_blank"
-              rel="noreferrer"
-              className="bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-400 hover:text-sky-300 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-            >
-              Wawacity ↗
-            </a>
-            <a
-              href="https://frboard.cc/"
-              target="_blank"
-              rel="noreferrer"
-              className="bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-400 hover:text-sky-300 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-            >
-              frBoard ↗
-            </a>
-          </div>
+          {adminLinks.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              {adminLinks.map((link, index) => (
+                <a
+                  key={index}
+                  href={link.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-sky-500/50 text-sky-400 hover:text-sky-300 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                >
+                  {link.label} ↗
+                </a>
+              ))}
+            </div>
+          )}
 
           <form
             onSubmit={handleSubmit}
@@ -470,7 +477,7 @@ export default function Home() {
           >
             <input
               type="text"
-              placeholder="Site name"
+              placeholder="Nom du site"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
@@ -486,7 +493,7 @@ export default function Home() {
             />
             <input
               type="text"
-              placeholder="Note (optional)"
+              placeholder="Commentaire (optionnel)"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[160px] focus:outline-none focus:border-sky-500"
@@ -507,7 +514,7 @@ export default function Home() {
                 type="submit"
                 className="bg-sky-600 hover:bg-sky-500 text-white font-medium px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
               >
-                {editingId ? 'Update' : 'Add'}
+                {editingId ? 'Mise à jour' : 'Ajouter'}
               </button>
               {editingId && (
                 <button
@@ -515,7 +522,7 @@ export default function Home() {
                   onClick={handleCancelEdit}
                   className="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
                 >
-                  Cancel
+                  Annuler
                 </button>
               )}
             </div>
