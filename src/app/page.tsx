@@ -54,6 +54,8 @@ function SortableBookmarkItem({
   onEditClick: (bm: Bookmark, catId: number) => void;
   onDelete: (id: number) => void;
 }) {
+  const [copied, setCopied] = useState(false);
+
   const {
     attributes,
     listeners,
@@ -67,6 +69,14 @@ function SortableBookmarkItem({
     transform: CSS.Transform.toString(transform),
     transition,
     zIndex: isDragging ? 50 : undefined,
+  };
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    navigator.clipboard.writeText(bm.url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -126,34 +136,45 @@ function SortableBookmarkItem({
           </div>
         </div>
 
-        {isAdmin && (
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onEditClick(bm, catId);
-              }}
-              title="Modifier"
-              className="text-slate-500 hover:text-sky-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
-            >
-              ✎
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onDelete(bm.id);
-              }}
-              title="Supprimer"
-              className="text-slate-500 hover:text-red-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopy}
+            title="Copier le lien"
+            className="text-slate-500 hover:text-emerald-400 text-xs px-2 py-1 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
+          >
+            {copied ? '✓ Copié' : 'Copier'}
+          </button>
+
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onEditClick(bm, catId);
+                }}
+                title="Modifier"
+                className="text-slate-500 hover:text-sky-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                ✎
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onDelete(bm.id);
+                }}
+                title="Supprimer"
+                className="text-slate-500 hover:text-red-400 text-sm px-1.5 py-0.5 rounded opacity-70 group-hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                ✕
+              </button>
+            </>
+          )}
+        </div>
       </a>
     </li>
   );
@@ -174,6 +195,14 @@ export default function Home() {
   const [showLogin, setShowLogin] = useState(false);
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
@@ -265,6 +294,7 @@ export default function Home() {
         setIsAdmin(true);
         setShowLogin(false);
         setPassword('');
+        showToast('Mode Admin activé');
       } else {
         setAuthError('Mot de passe incorrect');
       }
@@ -280,6 +310,7 @@ export default function Home() {
       setIsAdmin(false);
       setAdminLinks([]);
       handleCancelEdit();
+      showToast('Déconnecté');
     }
   };
 
@@ -301,32 +332,65 @@ export default function Home() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const endpoint = editingId ? `/api/bookmarks/${editingId}` : '/api/bookmarks';
-    const method = editingId ? 'PUT' : 'POST';
+    if (isSubmitting) return;
 
-    const res = await fetch(endpoint, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, url, description, categoryId }),
-    });
+    let formattedUrl = url.trim();
+    if (!/^https?:\/\//i.test(formattedUrl)) {
+      formattedUrl = `https://${formattedUrl}`;
+    }
 
-    if (res.ok) {
-      handleCancelEdit();
-      fetchBookmarks();
-    } else if (res.status === 401) {
-      setIsAdmin(false);
+    setIsSubmitting(true);
+    try {
+      const endpoint = editingId ? `/api/bookmarks/${editingId}` : '/api/bookmarks';
+      const method = editingId ? 'PUT' : 'POST';
+
+      const res = await fetch(endpoint, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          url: formattedUrl,
+          description: description.trim() || null,
+          categoryId,
+        }),
+      });
+
+      if (res.ok) {
+        handleCancelEdit();
+        fetchBookmarks();
+        showToast(editingId ? 'Favori mis à jour !' : 'Favori ajouté !');
+      } else if (res.status === 401) {
+        setIsAdmin(false);
+        showToast('Session expirée, veuillez vous reconnecter');
+      } else {
+        showToast("Erreur lors de l'enregistrement");
+      }
+    } catch {
+      showToast('Erreur réseau');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    const res = await fetch(`/api/bookmarks/${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      if (editingId === id) {
-        handleCancelEdit();
+    if (!window.confirm('Voulez-vous vraiment supprimer ce favori ?')) return;
+
+    try {
+      const res = await fetch(`/api/bookmarks/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        if (editingId === id) {
+          handleCancelEdit();
+        }
+        fetchBookmarks();
+        showToast('Favori supprimé');
+      } else if (res.status === 401) {
+        setIsAdmin(false);
+        showToast('Session expirée');
+      } else {
+        showToast('Erreur lors de la suppression');
       }
-      fetchBookmarks();
-    } else if (res.status === 401) {
-      setIsAdmin(false);
+    } catch {
+      showToast('Erreur réseau');
     }
   };
 
@@ -361,9 +425,11 @@ export default function Home() {
 
       if (!res.ok) {
         fetchBookmarks();
+        showToast('Erreur lors de la réorganisation');
       }
     } catch {
       fetchBookmarks();
+      showToast('Erreur réseau');
     }
   };
 
@@ -434,7 +500,7 @@ export default function Home() {
         >
           <input
             type="password"
-            placeholder="Admin password..."
+            placeholder="Mot de passe admin..."
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
@@ -484,8 +550,8 @@ export default function Home() {
               className="bg-slate-800 border border-slate-700 text-white placeholder-slate-400 p-2.5 rounded-lg flex-1 min-w-[180px] focus:outline-none focus:border-sky-500"
             />
             <input
-              type="url"
-              placeholder="https://..."
+              type="text"
+              placeholder="https://... ou domaine.com"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               required
@@ -512,15 +578,17 @@ export default function Home() {
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="bg-sky-600 hover:bg-sky-500 text-white font-medium px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
+                disabled={isSubmitting}
+                className="bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
               >
-                {editingId ? 'Mise à jour' : 'Ajouter'}
+                {isSubmitting ? 'Enregistrement...' : editingId ? 'Mise à jour' : 'Ajouter'}
               </button>
               {editingId && (
                 <button
                   type="button"
                   onClick={handleCancelEdit}
-                  className="bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  className="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 font-medium px-4 py-2.5 rounded-lg transition-colors cursor-pointer"
                 >
                   Annuler
                 </button>
@@ -535,7 +603,8 @@ export default function Home() {
           const filteredBookmarks = cat.bookmarks.filter(
             (bm) =>
               bm.title.toLowerCase().includes(search.toLowerCase()) ||
-              bm.url.toLowerCase().includes(search.toLowerCase())
+              bm.url.toLowerCase().includes(search.toLowerCase()) ||
+              (bm.description?.toLowerCase().includes(search.toLowerCase()) ?? false)
           );
 
           const isOpen =
@@ -611,6 +680,12 @@ export default function Home() {
           );
         })}
       </div>
+
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 bg-slate-800 border border-sky-500/50 text-white px-4 py-2.5 rounded-lg shadow-xl text-sm z-50">
+          {toastMessage}
+        </div>
+      )}
     </main>
   );
 }
