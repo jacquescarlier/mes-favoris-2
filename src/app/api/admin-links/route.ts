@@ -8,11 +8,6 @@ export async function GET() {
     return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
   }
 
- // Diagnostic : affiche dans le terminal le dossier exact où tourne le serveur et les variables lues
-  console.log('Dossier du serveur :', process.cwd());
-  console.log('ADMIN_PASSWORD présent :', Boolean(process.env.ADMIN_PASSWORD));
-  console.log('ADMIN_LINK_1_URL :', process.env.ADMIN_LINK_1_URL);
-
   const rawLinks = [
     {
       label: process.env.ADMIN_LINK_1_LABEL || 'Lien Admin 1',
